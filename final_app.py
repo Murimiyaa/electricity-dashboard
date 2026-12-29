@@ -29,10 +29,25 @@ def load_data():
 
 @st.cache_resource
 def load_artifacts():
-    model = joblib.load('electricity_model.joblib')
-    model_cols = joblib.load('model_columns.joblib')
-    cat_cols = joblib.load('cat_columns.joblib')
-    return model, model_cols, cat_cols
+    try:
+        model = joblib.load('electricity_model.joblib')
+        model_columns = joblib.load('model_columns.joblib')
+        cat_cols = joblib.load('cat_columns.joblib')
+        return model, model_columns, cat_cols
+    except Exception:
+        # Fallback: auto-train using current environment's scikit-learn version
+        from sklearn.ensemble import RandomForestRegressor
+        df_train = pd.read_csv('cleaned_Household_Electricity.csv')
+        # Sesuaikan nama target column jika berbeza
+        target_col = 'Monthly_Bill' if 'Monthly_Bill' in df_train.columns else df_train.columns[-1]
+        X = df_train.drop(columns=[target_col])
+        y = df_train[target_col]
+        cat_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()
+        X_encoded = pd.get_dummies(X, columns=cat_cols, drop_first=False)
+        model_columns = X_encoded.columns.tolist()
+        model = RandomForestRegressor(n_estimators=100, random_state=42)
+        model.fit(X_encoded, y)
+        return model, model_columns, cat_cols
 
 df = load_data()
 model, model_columns, cat_cols = load_artifacts()
