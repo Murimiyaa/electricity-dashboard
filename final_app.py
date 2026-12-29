@@ -35,17 +35,24 @@ def load_artifacts():
         cat_cols = joblib.load('cat_columns.joblib')
         return model, model_columns, cat_cols
     except Exception:
-        # Fallback: auto-train using current environment's scikit-learn version
-        from sklearn.ensemble import RandomForestRegressor
+        from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
         df_train = pd.read_csv('cleaned_Household_Electricity.csv')
-        # Sesuaikan nama target column jika berbeza
-        target_col = 'Monthly_Bill' if 'Monthly_Bill' in df_train.columns else df_train.columns[-1]
+        
+        # Cari kolum target bil elektrik (nombor) secara automatik
+        possible_targets = ['Monthly_Bill', 'Electricity_Bill', 'Bill_RM', 'Total_Bill', 'bill', 'Bill']
+        target_col = next((c for c in df_train.columns if c in possible_targets or 'bill' in c.lower()), df_train.columns[-1])
+        
         X = df_train.drop(columns=[target_col])
         y = df_train[target_col]
         cat_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()
         X_encoded = pd.get_dummies(X, columns=cat_cols, drop_first=False)
         model_columns = X_encoded.columns.tolist()
-        model = RandomForestRegressor(n_estimators=100, random_state=42)
+        
+        # Kalau target ialah nombor -> Regressor, kalau teks ('High'/'Low') -> Classifier
+        if pd.api.types.is_numeric_dtype(y):
+            model = RandomForestRegressor(n_estimators=100, random_state=42)
+        else:
+            model = RandomForestClassifier(n_estimators=100, random_state=42)
         model.fit(X_encoded, y)
         return model, model_columns, cat_cols
 
