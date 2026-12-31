@@ -305,13 +305,13 @@ with tab_predict:
 
             r1, r2, r3, r4 = st.columns(4)
             with r1:
-                dryer = st.radio("Clothes Dryer", ["No", "Yes"], horizontal=True)
+                dryer = st.radio("Clothes Dryer", ["Yes", "No"], horizontal=True)
             with r2:
                 wifi = st.radio("Wi-Fi Router", ["Yes", "No"], horizontal=True)
             with r3:
                 dispenser = st.radio("Water Dispenser", ["Yes", "No"], horizontal=True)
             with r4:
-                cctv = st.radio("CCTV System", ["No", "Yes"], horizontal=True)
+                cctv = st.radio("CCTV System", ["Yes", "No"], horizontal=True)
 
             st.markdown("<br>", unsafe_allow_html=True)
             submitted = st.form_submit_button("⚡ Predict & Log Estimate", type="primary", use_container_width=True)
