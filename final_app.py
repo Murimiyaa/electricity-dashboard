@@ -359,14 +359,21 @@ with tab_overview:
 
         with c_chart2:
             st.subheader("Monthly Bill Distribution")
-            bill_order = ['RM100 or below', 'RM101 - RM200', 'RM201 - RM300', 'Above RM300']
-            bill_counts = filtered_df[TARGET_COL].value_counts().reindex(bill_order, fill_value=0).reset_index()
+            bill_group_map = {
+                'RM100 or below': 'RM100 or below',
+                'RM101 - RM200': 'RM101 - RM300',
+                'RM201 - RM300': 'RM101 - RM300',
+                'Above RM300': 'Above RM300'
+            }
+            bill_order = ['RM100 or below', 'RM101 - RM300', 'Above RM300']
+            bill_grouped = filtered_df[TARGET_COL].map(bill_group_map).fillna(filtered_df[TARGET_COL])
+            bill_counts = bill_grouped.value_counts().reindex(bill_order, fill_value=0).reset_index()
             bill_counts.columns = ['Bill Range', 'Households']
             fig_bar = px.bar(
                 bill_counts, x='Bill Range', y='Households', text='Households',
                 color='Bill Range',
                 category_orders={'Bill Range': bill_order},
-                color_discrete_sequence=['#3b82f6', '#8b5cf6', '#c084fc', '#ec4899']
+                color_discrete_sequence=['#3b82f6', '#8b5cf6', '#ec4899']
             )
             fig_bar.update_traces(textposition='outside')
             fig_bar.update_layout(showlegend=False)
