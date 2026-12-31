@@ -1,14 +1,8 @@
-#!/usr/bin/env python
-# coding: utf-8
-
-# In[ ]:
-
-
 import streamlit as st
 import pandas as pd
 import joblib
-import matplotlib.pyplot as plt
-import seaborn as sns
+import plotly.express as px
+import plotly.graph_objects as go
 
 st.set_page_config(
     page_title="Household Electricity Analytics & Predictor",
@@ -16,16 +10,91 @@ st.set_page_config(
     layout="wide"
 )
 
+# Custom CSS - Modern Purple Theme
+st.markdown("""
+<style>
+    .main-header {
+        background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 50%, #a855f7 100%);
+        padding: 1.8rem 2rem;
+        border-radius: 16px;
+        color: white;
+        margin-bottom: 1.5rem;
+        box-shadow: 0 4px 20px rgba(124, 58, 237, 0.25);
+    }
+    .main-header h1 {
+        margin: 0;
+        font-size: 2rem;
+        font-weight: 700;
+        color: white;
+    }
+    .main-header p {
+        margin: 0.4rem 0 0 0;
+        opacity: 0.9;
+        font-size: 1rem;
+    }
+    .kpi-card {
+        background: rgba(124, 58, 237, 0.08);
+        border: 1px solid rgba(167, 139, 250, 0.35);
+        border-radius: 14px;
+        padding: 1.2rem;
+        text-align: center;
+    }
+    .kpi-title {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #7c3aed;
+        font-weight: 600;
+    }
+    .kpi-value {
+        font-size: 2rem;
+        font-weight: 800;
+        margin-top: 0.2rem;
+    }
+    .result-badge {
+        padding: 1.2rem;
+        border-radius: 14px;
+        text-align: center;
+        margin: 1rem 0;
+        font-weight: 700;
+    }
+    .badge-low {
+        background: rgba(16, 185, 129, 0.15);
+        border: 2px solid #10b981;
+        color: #059669;
+    }
+    .badge-medium {
+        background: rgba(245, 158, 11, 0.15);
+        border: 2px solid #f59e0b;
+        color: #d97706;
+    }
+    .badge-high {
+        background: rgba(239, 68, 68, 0.15);
+        border: 2px solid #ef4444;
+        color: #dc2626;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 TARGET_COL = '21. What is your household’s average monthly electricity bill? '
 HOUSE_COL = '13. What type of house do you live in?'
 PEOPLE_COL = '1. How many people live in your household?'
 AC_COL = '4. How many air conditioners does your household have?'
 AC_HRS_COL = '5. On average, how many hours per day are the air conditioners used?'
 
-# Cache dataset and model artifacts
+LEVEL_MAP = {
+    'RM100 or below': 'Low',
+    'RM101 - RM200': 'Medium',
+    'RM201 - RM300': 'High',
+    'Above RM300': 'High'
+}
+
 @st.cache_data
 def load_data():
-    return pd.read_csv('cleaned_Household_Electricity.csv')
+    df_loaded = pd.read_csv('cleaned_Household_Electricity.csv')
+    if 'Consumption_Level' not in df_loaded.columns:
+        df_loaded['Consumption_Level'] = df_loaded[TARGET_COL].map(LEVEL_MAP).fillna(df_loaded[TARGET_COL])
+    return df_loaded
 
 @st.cache_resource
 def load_artifacts():
@@ -37,16 +106,12 @@ def load_artifacts():
     except Exception:
         from sklearn.ensemble import RandomForestClassifier
         df_train = pd.read_csv('cleaned_Household_Electricity.csv')
-        
-        # Buang kolum tambahan yang tak ada dalam borang input
         drop_cols = [TARGET_COL, 'Data_Type', 'Consumption_Level']
         X = df_train.drop(columns=drop_cols, errors='ignore')
         y = df_train[TARGET_COL]
-        
         cat_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()
         X_encoded = pd.get_dummies(X, columns=cat_cols, drop_first=False)
         model_columns = X_encoded.columns.tolist()
-        
         model = RandomForestClassifier(n_estimators=100, random_state=42)
         model.fit(X_encoded, y)
         return model, model_columns, cat_cols
@@ -54,15 +119,19 @@ def load_artifacts():
 df = load_data()
 model, model_columns, cat_cols = load_artifacts()
 
-# Initialize session state for prediction history
 if 'prediction_history' not in st.session_state:
     st.session_state['prediction_history'] = []
 
-st.title("Household Electricity Analytics & Bill Predictor")
-st.markdown("Explore household electricity consumption patterns and estimate monthly bills.")
+# Hero Header
+st.markdown("""
+<div class="main-header">
+    <h1>⚡ Household Electricity Analytics & Bill Predictor</h1>
+    <p>Interactive machine learning dashboard to explore consumption patterns and predict your household's electricity level.</p>
+</div>
+""", unsafe_allow_html=True)
 
 # Sidebar filters
-st.sidebar.header("Global Dashboard Filters")
+st.sidebar.header("🎛️ Global Dashboard Filters")
 
 all_houses = df[HOUSE_COL].unique().tolist()
 selected_houses = st.sidebar.multiselect(
@@ -72,8 +141,8 @@ selected_houses = st.sidebar.multiselect(
 min_p, max_p = int(df[PEOPLE_COL].min()), int(df[PEOPLE_COL].max())
 people_range = st.sidebar.slider("Household Size:", min_p, max_p, (min_p, max_p))
 
-bill_options = ["All"] + df[TARGET_COL].unique().tolist()
-selected_bill = st.sidebar.selectbox("Monthly Bill Category:", bill_options)
+level_options = ["All", "Low", "Medium", "High"]
+selected_level = st.sidebar.selectbox("Consumption Level:", level_options)
 
 filtered_df = df.copy()
 filtered_df = filtered_df[filtered_df[HOUSE_COL].isin(selected_houses)]
@@ -81,22 +150,23 @@ filtered_df = filtered_df[
     (filtered_df[PEOPLE_COL] >= people_range[0]) &
     (filtered_df[PEOPLE_COL] <= people_range[1])
 ]
-if selected_bill != "All":
-    filtered_df = filtered_df[filtered_df[TARGET_COL] == selected_bill]
+if selected_level != "All":
+    filtered_df = filtered_df[filtered_df['Consumption_Level'] == selected_level]
 
-st.sidebar.info(f"Showing {len(filtered_df)} of {len(df)} records.")
+st.sidebar.divider()
+st.sidebar.info(f"📊 Showing **{len(filtered_df)}** of **{len(df)}** households.")
 
 # Main tabs
 tab_predict, tab_overview, tab_deepdive, tab_raw = st.tabs([
-    "Bill Predictor",
-    "Overview Metrics",
-    "Deep Dive Analysis",
-    "Raw Data"
+    "🔮 Bill Predictor",
+    "📊 Overview Metrics",
+    "🔍 Deep Dive Analysis",
+    "🗂️ Raw Data"
 ])
 
 # Tab 1: Predictor
 with tab_predict:
-    col_left, col_right = st.columns([1.1, 1.1])
+    col_left, col_right = st.columns([1.15, 1.0], gap="large")
 
     with col_left:
         with st.form("electricity_form"):
@@ -108,7 +178,7 @@ with tab_predict:
                 bedrooms = st.number_input("2. Number of bedrooms", 1, 15, 3)
                 daytime_people = st.number_input("3. People home during daytime", 0, 20, 2)
                 ac_count = st.number_input("4. Air conditioners", 0, 15, 1)
-                ac_hours = st.selectbox("5. Air conditioner hours / day", df[AC_HRS_COL].unique())
+                ac_hours = st.selectbox("5. AC hours / day", df[AC_HRS_COL].unique())
                 fans = st.number_input("6. Fans", 0, 20, 4)
                 fridge = st.number_input("7. Refrigerators", 0, 10, 1)
                 wash_freq = st.selectbox("8. Washing machine use / week", df['8. On average, how many times per week is the washing machine used?'].unique())
@@ -120,14 +190,14 @@ with tab_predict:
                 bulbs = st.selectbox("12. Light bulbs installed", df['12. Approximately how many light bulbs are installed in your house?'].unique())
                 house_type = st.selectbox("13. House type", df[HOUSE_COL].unique())
                 cooking = st.selectbox("14. Main cooking method", df['14. What is the main method used for cooking?'].unique())
-                switch_off = st.slider("15. Frequency of switching off appliances (1–5)", 1, 5, 4)
+                switch_off = st.slider("15. Switch off appliances (1–5)", 1, 5, 4)
                 ac_vs_fan = st.slider("16. Use AC instead of fan (1–5)", 1, 5, 3)
                 dryer = st.radio("17. Electric clothes dryer?", ["No", "Yes"], horizontal=True)
                 wifi = st.radio("18. Wi-Fi router?", ["Yes", "No"], horizontal=True)
                 dispenser = st.radio("19. Water dispenser?", ["Yes", "No"], horizontal=True)
                 cctv = st.radio("20. CCTV system?", ["No", "Yes"], horizontal=True)
 
-            submitted = st.form_submit_button("Predict & Log Estimate", type="primary")
+            submitted = st.form_submit_button("⚡ Predict & Log Estimate", type="primary", use_container_width=True)
 
         if submitted:
             raw_input = {
@@ -153,81 +223,150 @@ with tab_predict:
                 '20. Does your household have a CCTV security system installed?': cctv,
             }
 
-            # Match input columns to training schema
             input_df = pd.DataFrame([raw_input])
             input_encoded = pd.get_dummies(input_df, columns=cat_cols)
             input_aligned = input_encoded.reindex(columns=model_columns, fill_value=0)
 
             pred = model.predict(input_aligned)[0]
+            pred_level = LEVEL_MAP.get(pred, str(pred))
 
+            st.session_state['latest_pred'] = (pred_level, pred)
             st.session_state['prediction_history'].append({
                 'House Type': house_type,
-                'Household Size': people,
-                'Air Conds': ac_count,
+                'Size': people,
+                'ACs': ac_count,
                 'AC Hours': ac_hours,
-                'Predicted Bill': pred
+                'Level': pred_level,
+                'Bill Range': pred
             })
-            st.success(f"Estimated Monthly Electricity Bill: **{pred}**")
 
     with col_right:
-        st.subheader("Session Prediction Log")
+        st.subheader("Prediction Result & Log")
+
+        if 'latest_pred' in st.session_state:
+            pred_level, pred_range = st.session_state['latest_pred']
+            badge_class = "badge-low" if pred_level == "Low" else ("badge-medium" if pred_level == "Medium" else "badge-high")
+            icon = "🟢" if pred_level == "Low" else ("🟡" if pred_level == "Medium" else "🔴")
+            st.markdown(f"""
+            <div class="result-badge {badge_class}">
+                <div style="font-size:0.9rem; text-transform:uppercase; letter-spacing:0.05em;">Predicted Consumption Level</div>
+                <div style="font-size:2.2rem; margin:0.2rem 0;">{icon} {pred_level}</div>
+                <div style="font-size:1rem; opacity:0.85;">Estimated Range: {pred_range}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+            # Interactive Gauge Indicator
+            gauge_val = 20 if pred_level == "Low" else (55 if pred_level == "Medium" else 88)
+            fig_gauge = go.Figure(go.Indicator(
+                mode="gauge+number",
+                value=gauge_val,
+                title={'text': "Usage Intensity Score"},
+                gauge={
+                    'axis': {'range': [0, 100]},
+                    'bar': {'color': "#7c3aed"},
+                    'steps': [
+                        {'range': [0, 35], 'color': "rgba(16, 185, 129, 0.25)"},
+                        {'range': [35, 70], 'color': "rgba(245, 158, 11, 0.25)"},
+                        {'range': [70, 100], 'color': "rgba(239, 68, 68, 0.25)"}
+                    ]
+                }
+            ))
+            fig_gauge.update_layout(height=220, margin=dict(l=20, r=20, t=40, b=10))
+            st.plotly_chart(fig_gauge, use_container_width=True)
+
         if st.session_state['prediction_history']:
             hist_df = pd.DataFrame(st.session_state['prediction_history'])
-            st.dataframe(hist_df, use_container_width=True)
+            st.dataframe(hist_df, use_container_width=True, hide_index=True)
 
-            csv_bytes = hist_df.to_csv(index=False).encode('utf-8')
-            st.download_button(
-                "Download Prediction Log (CSV)",
-                csv_bytes,
-                "electricity_predictions.csv",
-                "text/csv"
-            )
-            if st.button("Clear History"):
-                st.session_state['prediction_history'] = []
-                st.rerun()
+            b1, b2 = st.columns(2)
+            with b1:
+                csv_bytes = hist_df.to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    "📥 Download CSV",
+                    csv_bytes,
+                    "electricity_predictions.csv",
+                    "text/csv",
+                    use_container_width=True
+                )
+            with b2:
+                if st.button("🗑️ Clear Log", use_container_width=True):
+                    st.session_state['prediction_history'] = []
+                    st.session_state.pop('latest_pred', None)
+                    st.rerun()
         else:
-            st.info("No predictions yet. Submit the form on the left to log an estimate.")
+            st.info("Fill in the household form on the left and click **Predict & Log Estimate** to see your interactive result.")
 
 # Tab 2: Overview metrics
 with tab_overview:
-    st.subheader("Key Performance Indicators")
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Selected Records", len(filtered_df))
-    m2.metric("Avg Household Size", f"{filtered_df[PEOPLE_COL].mean():.1f}" if len(filtered_df) else "0")
-    m3.metric("Avg Air Conditioners", f"{filtered_df[AC_COL].mean():.1f}" if len(filtered_df) else "0")
+    k1, k2, k3 = st.columns(3)
+    with k1:
+        st.markdown(f'<div class="kpi-card"><div class="kpi-title">Selected Records</div><div class="kpi-value">{len(filtered_df)}</div></div>', unsafe_allow_html=True)
+    with k2:
+        avg_p = f"{filtered_df[PEOPLE_COL].mean():.1f}" if len(filtered_df) else "0"
+        st.markdown(f'<div class="kpi-card"><div class="kpi-title">Avg Household Size</div><div class="kpi-value">{avg_p}</div></div>', unsafe_allow_html=True)
+    with k3:
+        avg_ac = f"{filtered_df[AC_COL].mean():.1f}" if len(filtered_df) else "0"
+        st.markdown(f'<div class="kpi-card"><div class="kpi-title">Avg Air Conds</div><div class="kpi-value">{avg_ac}</div></div>', unsafe_allow_html=True)
 
-    st.markdown("---")
-    st.subheader("Distribution of Monthly Electricity Bills")
+    st.markdown("<br>", unsafe_allow_html=True)
+
     if len(filtered_df):
-        fig, ax = plt.subplots(figsize=(9, 4))
-        bill_order = ['RM100 or below', 'RM101 - RM200', 'RM201 - RM300', 'Above RM300']
-        sns.countplot(data=filtered_df, x=TARGET_COL, order=bill_order, palette='viridis', ax=ax)
-        ax.set_xlabel("Average Monthly Electricity Bill")
-        ax.set_ylabel("Number of Households")
-        st.pyplot(fig)
+        c_chart1, c_chart2 = st.columns(2)
+        with c_chart1:
+            st.subheader("Consumption Level Share")
+            lvl_counts = filtered_df['Consumption_Level'].value_counts().reset_index()
+            lvl_counts.columns = ['Level', 'Count']
+            fig_pie = px.pie(
+                lvl_counts, names='Level', values='Count', hole=0.45,
+                color='Level',
+                color_discrete_map={'Low': '#10b981', 'Medium': '#f59e0b', 'High': '#ef4444'}
+            )
+            fig_pie.update_traces(textposition='inside', textinfo='percent+label')
+            st.plotly_chart(fig_pie, use_container_width=True)
+
+        with c_chart2:
+            st.subheader("Monthly Bill Distribution")
+            bill_order = ['RM100 or below', 'RM101 - RM200', 'RM201 - RM300', 'Above RM300']
+            bill_counts = filtered_df[TARGET_COL].value_counts().reindex(bill_order, fill_value=0).reset_index()
+            bill_counts.columns = ['Bill Range', 'Households']
+            fig_bar = px.bar(
+                bill_counts, x='Bill Range', y='Households', text='Households',
+                color='Bill Range',
+                color_discrete_sequence=['#a78bfa', '#8b5cf6', '#7c3aed', '#4c1d95']
+            )
+            fig_bar.update_traces(textposition='outside')
+            fig_bar.update_layout(showlegend=False)
+            st.plotly_chart(fig_bar, use_container_width=True)
     else:
         st.warning("No records match the current sidebar filters.")
 
 # Tab 3: Deep dive analysis
 with tab_deepdive:
-    st.subheader("Monthly Bill Breakdown by House Type")
     if len(filtered_df):
-        fig2, ax2 = plt.subplots(figsize=(10, 5))
-        sns.countplot(data=filtered_df, x=HOUSE_COL, hue=TARGET_COL, palette='Set2', ax=ax2)
-        ax2.set_xlabel("House Type")
-        ax2.set_ylabel("Number of Respondents")
-        plt.xticks(rotation=25)
-        st.pyplot(fig2)
+        st.subheader("Consumption Level by House Type")
+        house_grp = filtered_df.groupby([HOUSE_COL, 'Consumption_Level']).size().reset_index(name='Count')
+        fig_house = px.bar(
+            house_grp, x=HOUSE_COL, y='Count', color='Consumption_Level',
+            barmode='group',
+            color_discrete_map={'Low': '#10b981', 'Medium': '#f59e0b', 'High': '#ef4444'},
+            labels={HOUSE_COL: 'House Type'}
+        )
+        st.plotly_chart(fig_house, use_container_width=True)
 
-    with st.expander("View Top 10 Feature Importances"):
+        st.subheader("Top 10 Most Important Prediction Features")
         imp_df = pd.DataFrame({
             'Feature': model_columns,
             'Importance': model.feature_importances_
         }).sort_values(by='Importance', ascending=False).head(10)
-        st.dataframe(imp_df, use_container_width=True)
+        imp_df['Feature'] = imp_df['Feature'].str.slice(0, 48)
+        fig_imp = px.bar(
+            imp_df.sort_values(by='Importance', ascending=True),
+            x='Importance', y='Feature', orientation='h',
+            color='Importance', color_continuous_scale='Purples'
+        )
+        st.plotly_chart(fig_imp, use_container_width=True)
 
 # Tab 4: Raw data
 with tab_raw:
     st.subheader("Filtered Dataset Explorer")
     st.dataframe(filtered_df, use_container_width=True)
-
