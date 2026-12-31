@@ -135,6 +135,12 @@ st.markdown("""
         border: none;
         color: white;
     }
+    div[data-baseweb="select"] {
+        cursor: pointer !important;
+    }
+    div[data-baseweb="select"] input {
+        cursor: pointer !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
