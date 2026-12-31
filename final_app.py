@@ -101,7 +101,7 @@ COOK_COL = '14. What is the main method used for cooking?'
 LEVEL_MAP = {
     'RM100 or below': 'Low',
     'RM101 - RM200': 'Medium',
-    'RM201 - RM300': 'High',
+    'RM201 - RM300': 'Medium',
     'Above RM300': 'High'
 }
 
