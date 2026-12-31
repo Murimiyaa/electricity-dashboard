@@ -213,7 +213,7 @@ if 'prediction_history' not in st.session_state:
 # Hero Header
 st.markdown("""
 <div class="main-header">
-    <h1>⚡ Household Electricity Analytics & Bill Predictor</h1>
+    <h1>⚡ Household Electricity Consumption Level Predictor</h1>
     <p>Interactive machine learning dashboard to explore consumption patterns and predict your household's electricity level.</p>
 </div>
 """, unsafe_allow_html=True)
