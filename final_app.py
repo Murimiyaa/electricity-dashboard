@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import joblib
+import re
 import plotly.express as px
 import plotly.graph_objects as go
 
@@ -10,16 +11,16 @@ st.set_page_config(
     layout="wide"
 )
 
-# Custom CSS - Modern Purple Theme
+# Custom CSS - Pink, Blue & Purple Gradient Theme
 st.markdown("""
 <style>
     .main-header {
-        background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 50%, #a855f7 100%);
+        background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 50%, #3b82f6 100%);
         padding: 1.8rem 2rem;
         border-radius: 16px;
         color: white;
         margin-bottom: 1.5rem;
-        box-shadow: 0 4px 20px rgba(124, 58, 237, 0.25);
+        box-shadow: 0 6px 24px rgba(139, 92, 246, 0.30);
     }
     .main-header h1 {
         margin: 0;
@@ -29,12 +30,12 @@ st.markdown("""
     }
     .main-header p {
         margin: 0.4rem 0 0 0;
-        opacity: 0.9;
+        opacity: 0.92;
         font-size: 1rem;
     }
     .kpi-card {
-        background: rgba(124, 58, 237, 0.08);
-        border: 1px solid rgba(167, 139, 250, 0.35);
+        background: linear-gradient(135deg, rgba(236, 72, 153, 0.08), rgba(139, 92, 246, 0.08), rgba(59, 130, 246, 0.08));
+        border: 1px solid rgba(139, 92, 246, 0.35);
         border-radius: 14px;
         padding: 1.2rem;
         text-align: center;
@@ -43,8 +44,8 @@ st.markdown("""
         font-size: 0.85rem;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: #7c3aed;
-        font-weight: 600;
+        color: #8b5cf6;
+        font-weight: 700;
     }
     .kpi-value {
         font-size: 2rem;
@@ -59,19 +60,30 @@ st.markdown("""
         font-weight: 700;
     }
     .badge-low {
-        background: rgba(16, 185, 129, 0.15);
-        border: 2px solid #10b981;
-        color: #059669;
+        background: rgba(59, 130, 246, 0.14);
+        border: 2px solid #3b82f6;
+        color: #2563eb;
     }
     .badge-medium {
-        background: rgba(245, 158, 11, 0.15);
-        border: 2px solid #f59e0b;
-        color: #d97706;
+        background: rgba(139, 92, 246, 0.14);
+        border: 2px solid #8b5cf6;
+        color: #7c3aed;
     }
     .badge-high {
-        background: rgba(239, 68, 68, 0.15);
-        border: 2px solid #ef4444;
-        color: #dc2626;
+        background: rgba(236, 72, 153, 0.14);
+        border: 2px solid #ec4899;
+        color: #db2777;
+    }
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(90deg, #ec4899, #8b5cf6, #3b82f6);
+        border: none;
+        color: white;
+        font-weight: 600;
+    }
+    div.stButton > button[kind="primary"]:hover {
+        opacity: 0.92;
+        border: none;
+        color: white;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -81,6 +93,10 @@ HOUSE_COL = '13. What type of house do you live in?'
 PEOPLE_COL = '1. How many people live in your household?'
 AC_COL = '4. How many air conditioners does your household have?'
 AC_HRS_COL = '5. On average, how many hours per day are the air conditioners used?'
+WASH_COL = '8. On average, how many times per week is the washing machine used?'
+IRON_COL = '11. On average, how many hours per week is an electric iron used?'
+BULB_COL = '12. Approximately how many light bulbs are installed in your house?'
+COOK_COL = '14. What is the main method used for cooking?'
 
 LEVEL_MAP = {
     'RM100 or below': 'Low',
@@ -88,6 +104,21 @@ LEVEL_MAP = {
     'RM201 - RM300': 'High',
     'Above RM300': 'High'
 }
+
+LEVEL_ORDER = ['Low', 'Medium', 'High']
+LEVEL_COLORS = {'Low': '#3b82f6', 'Medium': '#8b5cf6', 'High': '#ec4899'}
+
+# Helper function to sort numeric-range dropdowns naturally
+def smart_sort(values):
+    def sort_key(val):
+        s = str(val).strip()
+        if s.lower() in ['0', 'none', 'no', 'never', 'not used']:
+            return (-1, s)
+        nums = re.findall(r'\d+', s)
+        if nums:
+            return (int(nums[0]), s)
+        return (999999, s)
+    return sorted(list(values), key=sort_key)
 
 @st.cache_data
 def load_data():
@@ -133,7 +164,7 @@ st.markdown("""
 # Sidebar filters
 st.sidebar.header("🎛️ Global Dashboard Filters")
 
-all_houses = df[HOUSE_COL].unique().tolist()
+all_houses = sorted(df[HOUSE_COL].unique().tolist())
 selected_houses = st.sidebar.multiselect(
     "House Type:", options=all_houses, default=all_houses
 )
@@ -141,7 +172,7 @@ selected_houses = st.sidebar.multiselect(
 min_p, max_p = int(df[PEOPLE_COL].min()), int(df[PEOPLE_COL].max())
 people_range = st.sidebar.slider("Household Size:", min_p, max_p, (min_p, max_p))
 
-level_options = ["All", "Low", "Medium", "High"]
+level_options = ["All"] + LEVEL_ORDER
 selected_level = st.sidebar.selectbox("Consumption Level:", level_options)
 
 filtered_df = df.copy()
@@ -156,12 +187,11 @@ if selected_level != "All":
 st.sidebar.divider()
 st.sidebar.info(f"📊 Showing **{len(filtered_df)}** of **{len(df)}** households.")
 
-# Main tabs
-tab_predict, tab_overview, tab_deepdive, tab_raw = st.tabs([
+# Main tabs (Raw Data removed)
+tab_predict, tab_overview, tab_deepdive = st.tabs([
     "🔮 Bill Predictor",
     "📊 Overview Metrics",
-    "🔍 Deep Dive Analysis",
-    "🗂️ Raw Data"
+    "🔍 Deep Dive Analysis"
 ])
 
 # Tab 1: Predictor
@@ -173,23 +203,27 @@ with tab_predict:
             st.subheader("Enter Household Details")
             c1, c2 = st.columns(2)
 
+            wash_custom = ['0 - 3', '4-6', '7 and above']
+            wash_unique = df[WASH_COL].unique()
+            wash_sorted = [x for x in wash_custom if x in wash_unique] + [x for x in smart_sort(wash_unique) if x not in wash_custom]
+
             with c1:
                 people = st.number_input("1. Household size", 1, 20, 4)
                 bedrooms = st.number_input("2. Number of bedrooms", 1, 15, 3)
                 daytime_people = st.number_input("3. People home during daytime", 0, 20, 2)
                 ac_count = st.number_input("4. Air conditioners", 0, 15, 1)
-                ac_hours = st.selectbox("5. AC hours / day", df[AC_HRS_COL].unique())
+                ac_hours = st.selectbox("5. AC hours / day", smart_sort(df[AC_HRS_COL].unique()))
                 fans = st.number_input("6. Fans", 0, 20, 4)
                 fridge = st.number_input("7. Refrigerators", 0, 10, 1)
-                wash_freq = st.selectbox("8. Washing machine use / week", df['8. On average, how many times per week is the washing machine used?'].unique())
+                wash_freq = st.selectbox("8. Washing machine use / week", wash_sorted)
                 heater = st.number_input("9. Electric water heaters", 0, 10, 1)
                 tv = st.number_input("10. Televisions", 0, 10, 1)
 
             with c2:
-                iron_hrs = st.selectbox("11. Electric iron hours / week", df['11. On average, how many hours per week is an electric iron used?'].unique())
-                bulbs = st.selectbox("12. Light bulbs installed", df['12. Approximately how many light bulbs are installed in your house?'].unique())
-                house_type = st.selectbox("13. House type", df[HOUSE_COL].unique())
-                cooking = st.selectbox("14. Main cooking method", df['14. What is the main method used for cooking?'].unique())
+                iron_hrs = st.selectbox("11. Electric iron hours / week", smart_sort(df[IRON_COL].unique()))
+                bulbs = st.selectbox("12. Light bulbs installed", smart_sort(df[BULB_COL].unique()))
+                house_type = st.selectbox("13. House type", sorted(df[HOUSE_COL].unique()))
+                cooking = st.selectbox("14. Main cooking method", sorted(df[COOK_COL].unique()))
                 switch_off = st.slider("15. Switch off appliances (1–5)", 1, 5, 4)
                 ac_vs_fan = st.slider("16. Use AC instead of fan (1–5)", 1, 5, 3)
                 dryer = st.radio("17. Electric clothes dryer?", ["No", "Yes"], horizontal=True)
@@ -246,7 +280,7 @@ with tab_predict:
         if 'latest_pred' in st.session_state:
             pred_level, pred_range = st.session_state['latest_pred']
             badge_class = "badge-low" if pred_level == "Low" else ("badge-medium" if pred_level == "Medium" else "badge-high")
-            icon = "🟢" if pred_level == "Low" else ("🟡" if pred_level == "Medium" else "🔴")
+            icon = "💙" if pred_level == "Low" else ("💜" if pred_level == "Medium" else "💗")
             st.markdown(f"""
             <div class="result-badge {badge_class}">
                 <div style="font-size:0.9rem; text-transform:uppercase; letter-spacing:0.05em;">Predicted Consumption Level</div>
@@ -255,7 +289,6 @@ with tab_predict:
             </div>
             """, unsafe_allow_html=True)
 
-            # Interactive Gauge Indicator
             gauge_val = 20 if pred_level == "Low" else (55 if pred_level == "Medium" else 88)
             fig_gauge = go.Figure(go.Indicator(
                 mode="gauge+number",
@@ -263,11 +296,11 @@ with tab_predict:
                 title={'text': "Usage Intensity Score"},
                 gauge={
                     'axis': {'range': [0, 100]},
-                    'bar': {'color': "#7c3aed"},
+                    'bar': {'color': "#8b5cf6"},
                     'steps': [
-                        {'range': [0, 35], 'color': "rgba(16, 185, 129, 0.25)"},
-                        {'range': [35, 70], 'color': "rgba(245, 158, 11, 0.25)"},
-                        {'range': [70, 100], 'color': "rgba(239, 68, 68, 0.25)"}
+                        {'range': [0, 35], 'color': "rgba(59, 130, 246, 0.25)"},
+                        {'range': [35, 70], 'color': "rgba(139, 92, 246, 0.25)"},
+                        {'range': [70, 100], 'color': "rgba(236, 72, 153, 0.25)"}
                     ]
                 }
             ))
@@ -314,14 +347,15 @@ with tab_overview:
         c_chart1, c_chart2 = st.columns(2)
         with c_chart1:
             st.subheader("Consumption Level Share")
-            lvl_counts = filtered_df['Consumption_Level'].value_counts().reset_index()
+            lvl_counts = filtered_df['Consumption_Level'].value_counts().reindex(LEVEL_ORDER, fill_value=0).reset_index()
             lvl_counts.columns = ['Level', 'Count']
             fig_pie = px.pie(
                 lvl_counts, names='Level', values='Count', hole=0.45,
+                category_orders={'Level': LEVEL_ORDER},
                 color='Level',
-                color_discrete_map={'Low': '#10b981', 'Medium': '#f59e0b', 'High': '#ef4444'}
+                color_discrete_map=LEVEL_COLORS
             )
-            fig_pie.update_traces(textposition='inside', textinfo='percent+label')
+            fig_pie.update_traces(textposition='inside', textinfo='percent+label', sort=False)
             st.plotly_chart(fig_pie, use_container_width=True)
 
         with c_chart2:
@@ -332,7 +366,8 @@ with tab_overview:
             fig_bar = px.bar(
                 bill_counts, x='Bill Range', y='Households', text='Households',
                 color='Bill Range',
-                color_discrete_sequence=['#a78bfa', '#8b5cf6', '#7c3aed', '#4c1d95']
+                category_orders={'Bill Range': bill_order},
+                color_discrete_sequence=['#3b82f6', '#8b5cf6', '#c084fc', '#ec4899']
             )
             fig_bar.update_traces(textposition='outside')
             fig_bar.update_layout(showlegend=False)
@@ -348,7 +383,8 @@ with tab_deepdive:
         fig_house = px.bar(
             house_grp, x=HOUSE_COL, y='Count', color='Consumption_Level',
             barmode='group',
-            color_discrete_map={'Low': '#10b981', 'Medium': '#f59e0b', 'High': '#ef4444'},
+            category_orders={'Consumption_Level': LEVEL_ORDER},
+            color_discrete_map=LEVEL_COLORS,
             labels={HOUSE_COL: 'House Type'}
         )
         st.plotly_chart(fig_house, use_container_width=True)
@@ -362,11 +398,7 @@ with tab_deepdive:
         fig_imp = px.bar(
             imp_df.sort_values(by='Importance', ascending=True),
             x='Importance', y='Feature', orientation='h',
-            color='Importance', color_continuous_scale='Purples'
+            color='Importance',
+            color_continuous_scale=['#3b82f6', '#8b5cf6', '#ec4899']
         )
         st.plotly_chart(fig_imp, use_container_width=True)
-
-# Tab 4: Raw data
-with tab_raw:
-    st.subheader("Filtered Dataset Explorer")
-    st.dataframe(filtered_df, use_container_width=True)
