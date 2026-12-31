@@ -123,8 +123,7 @@ def smart_sort(values):
 @st.cache_data
 def load_data():
     df_loaded = pd.read_csv('cleaned_Household_Electricity.csv')
-    if 'Consumption_Level' not in df_loaded.columns:
-        df_loaded['Consumption_Level'] = df_loaded[TARGET_COL].map(LEVEL_MAP).fillna(df_loaded[TARGET_COL])
+    df_loaded['Consumption_Level'] = df_loaded[TARGET_COL].map(LEVEL_MAP).fillna(df_loaded[TARGET_COL])
     return df_loaded
 
 @st.cache_resource
