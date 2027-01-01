@@ -179,7 +179,7 @@ def smart_sort(values):
 
 @st.cache_data
 def load_data():
-    df_loaded = pd.read_csv('cleaned_Household_Electricity.csv')
+    df_loaded = pd.read_csv('Cleaned Dataset.csv')
     # Sentiasa overwrite kolum Consumption_Level ikut LEVEL_MAP terkini
     df_loaded['Consumption_Level'] = df_loaded[TARGET_COL].map(LEVEL_MAP).fillna(df_loaded[TARGET_COL])
     return df_loaded
@@ -193,7 +193,7 @@ def load_artifacts():
         return model, model_columns, cat_cols
     except Exception:
         from sklearn.ensemble import RandomForestClassifier
-        df_train = pd.read_csv('cleaned_Household_Electricity.csv')
+        df_train = pd.read_csv('Cleaned Dataset.csv')
         drop_cols = [TARGET_COL, 'Data_Type', 'Consumption_Level']
         X = df_train.drop(columns=drop_cols, errors='ignore')
         y = df_train[TARGET_COL]
