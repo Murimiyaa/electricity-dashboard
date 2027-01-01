@@ -259,7 +259,7 @@ with tab_predict:
         with st.form("electricity_form", border=True):
             st.markdown("### 📝 Household Details")
 
-            wash_custom = ['0 - 3', '4-6', '7 and above']
+            wash_custom = ['0 - 3', '4 - 6', '7 and above']
             wash_unique = df[WASH_COL].unique()
             wash_sorted = [x for x in wash_custom if x in wash_unique] + [x for x in smart_sort(wash_unique) if x not in wash_custom]
 
